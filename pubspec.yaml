@@ -1,0 +1,27 @@
+name: cross_market_assets
+description: 极简风格的个人跨市场资产统计与收益曲线 App（无需登录、本地 SQLite 持久化）
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  sqflite: ^2.3.3+1
+  path: ^1.9.0
+  dio: ^5.7.0
+  provider: ^6.1.2
+  fl_chart: ^0.69.0
+  intl: ^0.19.0
+  uuid: ^4.5.1
+  shared_preferences: ^2.3.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
