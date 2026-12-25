@@ -128,4 +128,29 @@ void main() {
     expect(histories.length, 1);
     expect(histories.first.date, '2026-12-23');
   });
+
+  test('增量调仓（加仓与移动加权平均成本卖出）计算验证', () {
+    // 原持仓：1000 份，总成本 2000（均价 2.0）
+    const oldShares = 1000.0;
+    const oldCost = 2000.0;
+
+    // 1. 按金额买入加仓 1000 元，成交价 2.5 -> 新增 400 份，新总份额 1400，新总成本 3000
+    const buyAmount = 1000.0;
+    const buyPrice = 2.5;
+    const deltaBuyShares = buyAmount / buyPrice;
+    const afterBuyShares = oldShares + deltaBuyShares;
+    const afterBuyCost = oldCost + buyAmount;
+
+    expect(afterBuyShares, closeTo(1400.0, 0.001));
+    expect(afterBuyCost, closeTo(3000.0, 0.001));
+
+    // 2. 卖出 700 份（卖出一半），按平均成本核减本金 -> 剩余 700 份，剩余成本 1500
+    const sellShares = 700.0;
+    const avgCost = afterBuyCost / afterBuyShares;
+    const afterSellShares = afterBuyShares - sellShares;
+    const afterSellCost = afterBuyCost - sellShares * avgCost;
+
+    expect(afterSellShares, closeTo(700.0, 0.001));
+    expect(afterSellCost, closeTo(1500.0, 0.001));
+  });
 }

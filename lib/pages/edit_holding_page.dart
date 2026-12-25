@@ -39,6 +39,7 @@ class _EditHoldingPageState extends State<EditHoldingPage> {
 
   bool _isFetchingQuote = false;
   bool _isSaving = false;
+  double? _fetchedPrevClose;
 
   static const List<String> _presetSources = [
     '支付宝',
@@ -119,6 +120,7 @@ class _EditHoldingPageState extends State<EditHoldingPage> {
         _nameController.text = quote.name;
       }
       _priceController.text = quote.latestPrice.toStringAsFixed(4);
+      _fetchedPrevClose = quote.prevClose;
       _showMessage('已获取 ${quote.name} 最新价: ${quote.latestPrice}');
     } catch (e) {
       if (mounted) _showMessage('获取行情失败: $e');
@@ -156,6 +158,7 @@ class _EditHoldingPageState extends State<EditHoldingPage> {
           snapshotValue: value,
           snapshotProfit: profit,
           snapshotPrice: price,
+          prevCloseHint: _fetchedPrevClose,
         );
       } else {
         final shares = double.tryParse(_sharesController.text.trim());
@@ -173,6 +176,7 @@ class _EditHoldingPageState extends State<EditHoldingPage> {
           shares: shares,
           costPrice: costPrice,
           currentPrice: price,
+          prevCloseHint: _fetchedPrevClose,
         );
       }
 

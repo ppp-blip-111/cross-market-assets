@@ -2,16 +2,22 @@ import 'package:flutter/material.dart';
 import '../models/holding.dart';
 import '../utils/formatters.dart';
 
-/// 持仓列表单条卡片（严格按原币展示）
+/// 持仓列表单条卡片（严格按原币展示，支持单卡隐私脱敏与快捷调仓）
 class HoldingCard extends StatelessWidget {
   const HoldingCard({
     super.key,
     required this.holding,
     required this.onTap,
+    this.hideAmounts = false,
+    this.onToggleHide,
+    this.onAdjust,
   });
 
   final Holding holding;
   final VoidCallback onTap;
+  final bool hideAmounts;
+  final VoidCallback? onToggleHide;
+  final VoidCallback? onAdjust;
 
   @override
   Widget build(BuildContext context) {
@@ -54,8 +60,25 @@ class HoldingCard extends StatelessWidget {
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 8),
+                            const SizedBox(width: 6),
                             _SourceBadge(label: holding.source),
+                            if (onToggleHide != null) ...[
+                              const SizedBox(width: 4),
+                              GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: onToggleHide,
+                                child: Padding(
+                                  padding: const EdgeInsets.all(2),
+                                  child: Icon(
+                                    hideAmounts
+                                        ? Icons.visibility_off_outlined
+                                        : Icons.visibility_outlined,
+                                    size: 15,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                         const SizedBox(height: 4),
@@ -69,15 +92,17 @@ class HoldingCard extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 10),
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Text(
-                        AppFormatters.money(
-                          holding.currentValue,
-                          symbol: symbol,
-                        ),
+                        hideAmounts
+                            ? '$symbol ****'
+                            : AppFormatters.money(
+                                holding.currentValue,
+                                symbol: symbol,
+                              ),
                         style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
@@ -86,7 +111,9 @@ class HoldingCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '${AppFormatters.money(holding.totalProfit, symbol: symbol, signed: true)} (${AppFormatters.percent(holding.profitRate)})',
+                        hideAmounts
+                            ? '**** (${AppFormatters.percent(holding.profitRate)})'
+                            : '${AppFormatters.money(holding.totalProfit, symbol: symbol, signed: true)} (${AppFormatters.percent(holding.profitRate)})',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
@@ -99,23 +126,55 @@ class HoldingCard extends StatelessWidget {
               ),
               const SizedBox(height: 10),
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    '份额 ${AppFormatters.shares(holding.lockedShares)} · 成本 ${AppFormatters.money(holding.lockedCost, symbol: symbol)}',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: AppColors.textSecondary,
+                  Expanded(
+                    child: Text(
+                      hideAmounts
+                          ? '份额 **** · 成本 ****'
+                          : '份额 ${AppFormatters.shares(holding.lockedShares)} · 成本 ${AppFormatters.money(holding.lockedCost, symbol: symbol)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.textSecondary,
+                      ),
                     ),
                   ),
+                  const SizedBox(width: 8),
                   Text(
-                    '今日 ${AppFormatters.money(holding.dailyProfit, symbol: symbol, signed: true)}',
+                    hideAmounts
+                        ? '今日 ****'
+                        : '今日 ${AppFormatters.money(holding.dailyProfit, symbol: symbol, signed: true)}',
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w500,
                       color: dailyColor,
                     ),
                   ),
+                  if (onAdjust != null) ...[
+                    const SizedBox(width: 8),
+                    GestureDetector(
+                      onTap: onAdjust,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.primary.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: const Text(
+                          '加减仓',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ],

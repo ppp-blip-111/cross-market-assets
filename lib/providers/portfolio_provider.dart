@@ -21,6 +21,8 @@ class PortfolioProvider extends ChangeNotifier {
   static const _prefManualRateEnabledKey = 'manual_rate_enabled';
   static const _prefManualRateValueKey = 'manual_rate_value';
   static const _prefDisplayUsdKey = 'display_currency_usd';
+  static const _prefHideAmountsKey = 'hide_amounts';
+  static const _prefHiddenHoldingIdsKey = 'hidden_holding_ids';
   static const double _fallbackRate = 7.20;
 
   final AppDatabase _db;
@@ -32,6 +34,8 @@ class PortfolioProvider extends ChangeNotifier {
   bool _isLoading = false;
   bool _isRefreshing = false;
   bool _displayUsd = false;
+  bool _hideAmounts = false;
+  Set<String> _hiddenHoldingIds = {};
 
   double _usdCnyRate = _fallbackRate;
   bool _manualRateEnabled = false;
@@ -46,6 +50,11 @@ class PortfolioProvider extends ChangeNotifier {
   bool get isLoading => _isLoading;
   bool get isRefreshing => _isRefreshing;
   bool get displayUsd => _displayUsd;
+  bool get hideAmounts => _hideAmounts;
+  bool isHoldingHidden(String holdingId) =>
+      _hideAmounts || _hiddenHoldingIds.contains(holdingId);
+  bool isHoldingIndividuallyHidden(String holdingId) =>
+      _hiddenHoldingIds.contains(holdingId);
   String get displaySymbol => _displayUsd ? '\$' : '¥';
   String get displayCurrency => _displayUsd ? 'USD' : 'CNY';
 
@@ -125,6 +134,9 @@ class PortfolioProvider extends ChangeNotifier {
       _manualRateEnabled = prefs.getBool(_prefManualRateEnabledKey) ?? false;
       _manualRate = prefs.getDouble(_prefManualRateValueKey) ?? _usdCnyRate;
       _displayUsd = prefs.getBool(_prefDisplayUsdKey) ?? false;
+      _hideAmounts = prefs.getBool(_prefHideAmountsKey) ?? false;
+      _hiddenHoldingIds =
+          (prefs.getStringList(_prefHiddenHoldingIdsKey) ?? []).toSet();
 
       await reloadFromDb();
     } finally {
@@ -148,6 +160,27 @@ class PortfolioProvider extends ChangeNotifier {
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_prefDisplayUsdKey, _displayUsd);
+  }
+
+  Future<void> toggleHideAmounts() async {
+    _hideAmounts = !_hideAmounts;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_prefHideAmountsKey, _hideAmounts);
+  }
+
+  Future<void> toggleHoldingHidden(String holdingId) async {
+    if (_hiddenHoldingIds.contains(holdingId)) {
+      _hiddenHoldingIds.remove(holdingId);
+    } else {
+      _hiddenHoldingIds.add(holdingId);
+    }
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(
+      _prefHiddenHoldingIdsKey,
+      _hiddenHoldingIds.toList(),
+    );
   }
 
   void setMarketFilter(MarketType? market) {
@@ -259,6 +292,7 @@ class PortfolioProvider extends ChangeNotifier {
     required double snapshotValue,
     required double snapshotProfit,
     double? snapshotPrice,
+    double? prevCloseHint,
   }) async {
     final resolved = await _resolveQuoteIfNeeded(
       existingId: existingId,
@@ -266,6 +300,7 @@ class PortfolioProvider extends ChangeNotifier {
       code: code,
       name: name,
       price: snapshotPrice,
+      prevCloseHint: prevCloseHint,
     );
 
     // 核心反推公式
@@ -297,6 +332,7 @@ class PortfolioProvider extends ChangeNotifier {
     required double shares,
     required double costPrice,
     double? currentPrice,
+    double? prevCloseHint,
   }) async {
     final resolved = await _resolveQuoteIfNeeded(
       existingId: existingId,
@@ -304,6 +340,7 @@ class PortfolioProvider extends ChangeNotifier {
       code: code,
       name: name,
       price: currentPrice,
+      prevCloseHint: prevCloseHint,
     );
 
     final lockedShares = shares;
@@ -326,6 +363,70 @@ class PortfolioProvider extends ChangeNotifier {
     );
   }
 
+  /// 增量调仓（加仓买入 / 减仓卖出）
+  Future<void> adjustHoldingPosition({
+    required String holdingId,
+    required bool isBuy,
+    required bool isByAmount,
+    required double inputValue,
+    required double tradePrice,
+  }) async {
+    final holding = _holdings.where((e) => e.id == holdingId).firstOrNull;
+    if (holding == null) {
+      throw const MarketException('持仓不存在或已被删除');
+    }
+    if (inputValue <= 0 || tradePrice <= 0) {
+      throw const MarketException('金额、份额与成交单价必须大于 0');
+    }
+
+    final deltaShares = isByAmount ? (inputValue / tradePrice) : inputValue;
+    final deltaAmount = isByAmount ? inputValue : (inputValue * tradePrice);
+
+    late final double newShares;
+    late final double newCost;
+
+    if (isBuy) {
+      newShares = holding.lockedShares + deltaShares;
+      newCost = holding.lockedCost + deltaAmount;
+    } else {
+      if (deltaShares > holding.lockedShares + 1e-6) {
+        throw MarketException(
+          '卖出份额 (${AppFormatters.shares(deltaShares)}) 不能超过当前持有份额 (${AppFormatters.shares(holding.lockedShares)})',
+        );
+      }
+      final remainingShares = holding.lockedShares - deltaShares;
+      if (remainingShares <= 1e-6) {
+        newShares = 0.0;
+        newCost = 0.0;
+      } else {
+        final avgCost = holding.lockedShares > 0
+            ? holding.lockedCost / holding.lockedShares
+            : 0.0;
+        newShares = remainingShares;
+        newCost = holding.lockedCost - deltaShares * avgCost;
+      }
+    }
+
+    final latestPrice =
+        holding.latestPrice > 0 ? holding.latestPrice : tradePrice;
+    final snapshotValue = newShares * latestPrice;
+    final snapshotProfit = snapshotValue - newCost;
+
+    await _persistHoldingAndSnapshot(
+      existingId: holding.id,
+      market: holding.market,
+      code: holding.code,
+      name: holding.name,
+      source: holding.source,
+      lockedShares: newShares,
+      lockedCost: newCost,
+      latestPrice: latestPrice,
+      prevClose: holding.prevClose,
+      snapshotValue: snapshotValue,
+      snapshotProfit: snapshotProfit,
+    );
+  }
+
   Future<({String code, String name, double price, double prevClose})>
       _resolveQuoteIfNeeded({
     String? existingId,
@@ -333,19 +434,22 @@ class PortfolioProvider extends ChangeNotifier {
     required String code,
     required String name,
     double? price,
+    double? prevCloseHint,
   }) async {
     final trimmedCode =
         market == MarketType.usStock ? code.trim().toUpperCase() : code.trim();
     var resolvedName = name.trim();
     var resolvedPrice = price ?? 0.0;
-    var prevClose = 0.0;
+    var prevClose = prevCloseHint ?? 0.0;
 
     if (resolvedPrice <= 0 || resolvedName.isEmpty) {
       final quote = await _marketService.fetchQuote(market, trimmedCode);
       if (resolvedPrice <= 0) {
         resolvedPrice = quote.latestPrice;
       }
-      prevClose = quote.prevClose;
+      if (prevClose <= 0) {
+        prevClose = quote.prevClose;
+      }
       if (resolvedName.isEmpty) {
         resolvedName = quote.name;
       }
@@ -355,10 +459,20 @@ class PortfolioProvider extends ChangeNotifier {
       throw const MarketException('标的价格必须大于 0');
     }
 
-    if (existingId != null && prevClose == 0.0) {
+    if (existingId != null && prevClose <= 0) {
       final existing = _holdings.where((e) => e.id == existingId).firstOrNull;
       if (existing != null) {
         prevClose = existing.prevClose;
+      }
+    }
+
+    // 新增持仓时若用户手动填了价格和名称，也尽量异步补拉一次昨收价，避免今日盈亏为 0
+    if (prevClose <= 0) {
+      try {
+        final quote = await _marketService.fetchQuote(market, trimmedCode);
+        prevClose = quote.prevClose;
+      } catch (_) {
+        // 补拉失败不影响保存主流程
       }
     }
 

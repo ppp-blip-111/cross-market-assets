@@ -14,6 +14,8 @@ class SummaryCard extends StatelessWidget {
     required this.usdCnyRate,
     required this.isManualRate,
     required this.onTapRate,
+    this.hideAmounts = false,
+    this.onToggleHide,
   });
 
   final String currencySymbol;
@@ -25,6 +27,8 @@ class SummaryCard extends StatelessWidget {
   final double usdCnyRate;
   final bool isManualRate;
   final VoidCallback onTapRate;
+  final bool hideAmounts;
+  final VoidCallback? onToggleHide;
 
   @override
   Widget build(BuildContext context) {
@@ -58,6 +62,19 @@ class SummaryCard extends StatelessWidget {
                   fontWeight: FontWeight.w500,
                 ),
               ),
+              if (onToggleHide != null) ...[
+                const SizedBox(width: 6),
+                GestureDetector(
+                  onTap: onToggleHide,
+                  child: Icon(
+                    hideAmounts
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined,
+                    size: 17,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
               const Spacer(),
               GestureDetector(
                 onTap: onTapRate,
@@ -81,7 +98,9 @@ class SummaryCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            AppFormatters.money(totalValue, symbol: currencySymbol),
+            hideAmounts
+                ? '$currencySymbol ****'
+                : AppFormatters.money(totalValue, symbol: currencySymbol),
             style: const TextStyle(
               fontSize: 30,
               fontWeight: FontWeight.w700,
@@ -97,18 +116,22 @@ class SummaryCard extends StatelessWidget {
               Expanded(
                 child: _MetricItem(
                   label: '总成本',
-                  value: AppFormatters.money(totalCost, symbol: currencySymbol),
+                  value: hideAmounts
+                      ? '****'
+                      : AppFormatters.money(totalCost, symbol: currencySymbol),
                   valueColor: AppColors.textPrimary,
                 ),
               ),
               Expanded(
                 child: _MetricItem(
                   label: '累计盈亏',
-                  value: AppFormatters.money(
-                    totalProfit,
-                    symbol: currencySymbol,
-                    signed: true,
-                  ),
+                  value: hideAmounts
+                      ? '****'
+                      : AppFormatters.money(
+                          totalProfit,
+                          symbol: currencySymbol,
+                          signed: true,
+                        ),
                   subValue: AppFormatters.percent(totalProfitRate),
                   valueColor: profitColor,
                 ),
@@ -116,11 +139,13 @@ class SummaryCard extends StatelessWidget {
               Expanded(
                 child: _MetricItem(
                   label: '今日盈亏',
-                  value: AppFormatters.money(
-                    dailyProfit,
-                    symbol: currencySymbol,
-                    signed: true,
-                  ),
+                  value: hideAmounts
+                      ? '****'
+                      : AppFormatters.money(
+                          dailyProfit,
+                          symbol: currencySymbol,
+                          signed: true,
+                        ),
                   valueColor: dailyColor,
                 ),
               ),

@@ -9,6 +9,7 @@ import '../widgets/currency_switcher.dart';
 import '../widgets/holding_card.dart';
 import '../widgets/mini_chart_card.dart';
 import '../widgets/summary_card.dart';
+import '../widgets/trade_adjust_sheet.dart';
 import 'chart_page.dart';
 import 'edit_holding_page.dart';
 import 'holding_detail_page.dart';
@@ -240,6 +241,16 @@ class HomePage extends StatelessWidget {
         elevation: 0,
         scrolledUnderElevation: 0,
         actions: [
+          IconButton(
+            tooltip: provider.hideAmounts ? '显示金额' : '隐藏金额',
+            icon: Icon(
+              provider.hideAmounts
+                  ? Icons.visibility_off_outlined
+                  : Icons.visibility_outlined,
+              size: 21,
+            ),
+            onPressed: provider.toggleHideAmounts,
+          ),
           Center(
             child: CurrencySwitcher(
               isUsd: provider.displayUsd,
@@ -282,6 +293,8 @@ class HomePage extends StatelessWidget {
                     dailyProfit: provider.dailyProfitDisplay,
                     usdCnyRate: provider.effectiveRate,
                     isManualRate: provider.manualRateEnabled,
+                    hideAmounts: provider.hideAmounts,
+                    onToggleHide: provider.toggleHideAmounts,
                     onTapRate: () => _showRateDialog(context),
                   ),
                   const SizedBox(height: 12),
@@ -290,6 +303,7 @@ class HomePage extends StatelessWidget {
                   MiniChartCard(
                     history: provider.history,
                     isUsd: provider.displayUsd,
+                    hideAmounts: provider.hideAmounts,
                     onTap: () {
                       Navigator.of(context).push(
                         MaterialPageRoute(builder: (_) => const ChartPage()),
@@ -401,6 +415,11 @@ class HomePage extends StatelessWidget {
                         padding: const EdgeInsets.only(bottom: 10),
                         child: HoldingCard(
                           holding: h,
+                          hideAmounts: provider.isHoldingHidden(h.id),
+                          onToggleHide: provider.hideAmounts
+                              ? provider.toggleHideAmounts
+                              : () => provider.toggleHoldingHidden(h.id),
+                          onAdjust: () => showTradeAdjustSheet(context, h),
                           onTap: () {
                             Navigator.of(context).push(
                               MaterialPageRoute(

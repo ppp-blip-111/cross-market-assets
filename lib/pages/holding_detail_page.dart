@@ -5,6 +5,7 @@ import '../models/holding.dart';
 import '../models/holding_snapshot.dart';
 import '../providers/portfolio_provider.dart';
 import '../utils/formatters.dart';
+import '../widgets/trade_adjust_sheet.dart';
 import 'edit_holding_page.dart';
 
 /// 单标的明细与历史更新记录页
@@ -112,6 +113,7 @@ class _HoldingDetailPageState extends State<HoldingDetailPage> {
     final profitColor = AppColors.byValue(holding.totalProfit);
     final dailyColor = AppColors.byValue(holding.dailyProfit);
     final days = _calcBookkeepingDays(holding);
+    final isHidden = provider.isHoldingHidden(holding.id);
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -121,6 +123,18 @@ class _HoldingDetailPageState extends State<HoldingDetailPage> {
         elevation: 0,
         scrolledUnderElevation: 0,
         actions: [
+          IconButton(
+            tooltip: isHidden ? '显示金额' : '隐藏金额',
+            icon: Icon(
+              isHidden
+                  ? Icons.visibility_off_outlined
+                  : Icons.visibility_outlined,
+              size: 21,
+            ),
+            onPressed: provider.hideAmounts
+                ? provider.toggleHideAmounts
+                : () => provider.toggleHoldingHidden(holding.id),
+          ),
           IconButton(
             tooltip: '删除持仓',
             icon: const Icon(Icons.delete_outline_rounded),
@@ -187,10 +201,12 @@ class _HoldingDetailPageState extends State<HoldingDetailPage> {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        AppFormatters.money(
-                          holding.currentValue,
-                          symbol: symbol,
-                        ),
+                        isHidden
+                            ? '$symbol ****'
+                            : AppFormatters.money(
+                                holding.currentValue,
+                                symbol: symbol,
+                              ),
                         style: const TextStyle(
                           fontSize: 28,
                           fontWeight: FontWeight.w700,
@@ -199,7 +215,9 @@ class _HoldingDetailPageState extends State<HoldingDetailPage> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '累计盈亏 ${AppFormatters.money(holding.totalProfit, symbol: symbol, signed: true)} (${AppFormatters.percent(holding.profitRate)})',
+                        isHidden
+                            ? '累计盈亏 **** (${AppFormatters.percent(holding.profitRate)})'
+                            : '累计盈亏 ${AppFormatters.money(holding.totalProfit, symbol: symbol, signed: true)} (${AppFormatters.percent(holding.profitRate)})',
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
@@ -214,16 +232,20 @@ class _HoldingDetailPageState extends State<HoldingDetailPage> {
                           Expanded(
                             child: _DetailCell(
                               label: '锁定份额',
-                              value: AppFormatters.shares(holding.lockedShares),
+                              value: isHidden
+                                  ? '****'
+                                  : AppFormatters.shares(holding.lockedShares),
                             ),
                           ),
                           Expanded(
                             child: _DetailCell(
                               label: '锁定成本 (${holding.currency})',
-                              value: AppFormatters.money(
-                                holding.lockedCost,
-                                symbol: symbol,
-                              ),
+                              value: isHidden
+                                  ? '****'
+                                  : AppFormatters.money(
+                                      holding.lockedCost,
+                                      symbol: symbol,
+                                    ),
                             ),
                           ),
                         ],
@@ -243,11 +265,13 @@ class _HoldingDetailPageState extends State<HoldingDetailPage> {
                           Expanded(
                             child: _DetailCell(
                               label: '今日盈亏',
-                              value: AppFormatters.money(
-                                holding.dailyProfit,
-                                symbol: symbol,
-                                signed: true,
-                              ),
+                              value: isHidden
+                                  ? '****'
+                                  : AppFormatters.money(
+                                      holding.dailyProfit,
+                                      symbol: symbol,
+                                      signed: true,
+                                    ),
                               valueColor: dailyColor,
                             ),
                           ),
@@ -350,10 +374,12 @@ class _HoldingDetailPageState extends State<HoldingDetailPage> {
                               crossAxisAlignment: CrossAxisAlignment.end,
                               children: [
                                 Text(
-                                  AppFormatters.money(
-                                    snap.snapshotValue,
-                                    symbol: symbol,
-                                  ),
+                                  isHidden
+                                      ? '$symbol ****'
+                                      : AppFormatters.money(
+                                          snap.snapshotValue,
+                                          symbol: symbol,
+                                        ),
                                   style: const TextStyle(
                                     fontSize: 14,
                                     fontWeight: FontWeight.w600,
@@ -362,7 +388,9 @@ class _HoldingDetailPageState extends State<HoldingDetailPage> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  '${AppFormatters.money(snap.snapshotProfit, symbol: symbol, signed: true)} (${AppFormatters.percent(snap.profitRate)})',
+                                  isHidden
+                                      ? '**** (${AppFormatters.percent(snap.profitRate)})'
+                                      : '${AppFormatters.money(snap.snapshotProfit, symbol: symbol, signed: true)} (${AppFormatters.percent(snap.profitRate)})',
                                   style: TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w500,
@@ -380,28 +408,66 @@ class _HoldingDetailPageState extends State<HoldingDetailPage> {
             ),
           ),
 
-          // 底部固定主按钮：资产更新
+          // 底部固定双按钮：加仓/卖出 + 资产更新
           SafeArea(
             top: false,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-              child: SizedBox(
-                width: double.infinity,
-                height: 50,
-                child: FilledButton.icon(
-                  onPressed: () => _openUpdatePage(holding),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 50,
+                      child: OutlinedButton.icon(
+                        onPressed: () async {
+                          final changed =
+                              await showTradeAdjustSheet(context, holding);
+                          if (changed == true) {
+                            await _loadSnapshots();
+                          }
+                        },
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.primary,
+                          side: const BorderSide(color: AppColors.primary),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        icon: const Icon(Icons.swap_vert_rounded),
+                        label: const Text(
+                          '加仓/卖出',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
-                  icon: const Icon(Icons.edit_note_rounded),
-                  label: const Text(
-                    '资产更新',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: SizedBox(
+                      height: 50,
+                      child: FilledButton.icon(
+                        onPressed: () => _openUpdatePage(holding),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        icon: const Icon(Icons.edit_note_rounded),
+                        label: const Text(
+                          '资产更新',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
             ),
           ),

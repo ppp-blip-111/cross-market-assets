@@ -11,11 +11,13 @@ class MiniChartCard extends StatelessWidget {
     required this.history,
     required this.isUsd,
     required this.onTap,
+    this.hideAmounts = false,
   });
 
   final List<PortfolioHistory> history;
   final bool isUsd;
   final VoidCallback onTap;
+  final bool hideAmounts;
 
   @override
   Widget build(BuildContext context) {
@@ -50,7 +52,9 @@ class MiniChartCard extends StatelessWidget {
                   const Spacer(),
                   if (latest != null)
                     Text(
-                      '最新 ${AppFormatters.money(latest.totalValue(isUsd), symbol: symbol)}',
+                      hideAmounts
+                          ? '最新 ****'
+                          : '最新 ${AppFormatters.money(latest.totalValue(isUsd), symbol: symbol)}',
                       style: const TextStyle(
                         fontSize: 12,
                         color: AppColors.textSecondary,

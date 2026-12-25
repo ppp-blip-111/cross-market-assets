@@ -188,13 +188,29 @@ class MarketService {
       final data = response.data;
       final results = data?['chart']?['result'] as List?;
       if (results != null && results.isNotEmpty) {
-        final meta = (results.first as Map<String, dynamic>)['meta']
-            as Map<String, dynamic>?;
+        final firstResult = results.first as Map<String, dynamic>;
+        final meta = firstResult['meta'] as Map<String, dynamic>?;
         if (meta != null) {
           final latest = (meta['regularMarketPrice'] as num?)?.toDouble();
-          final prev = ((meta['chartPreviousClose'] ?? meta['previousClose'])
-                  as num?)
-              ?.toDouble();
+          double? prev = (meta['previousClose'] as num?)?.toDouble();
+
+          // range=5d 时 chartPreviousClose 是 5 天前收盘价，不能优先当作昨收价
+          if (prev == null || prev <= 0) {
+            final closes =
+                firstResult['indicators']?['quote']?[0]?['close'] as List?;
+            if (closes != null) {
+              final validCloses = closes
+                  .whereType<num>()
+                  .map((e) => e.toDouble())
+                  .where((e) => e > 0)
+                  .toList();
+              if (validCloses.length >= 2) {
+                prev = validCloses[validCloses.length - 2];
+              }
+            }
+          }
+          prev ??= (meta['chartPreviousClose'] as num?)?.toDouble();
+
           final name = (meta['shortName'] as String?) ??
               (meta['longName'] as String?) ??
               (meta['symbol'] as String?) ??
