@@ -416,9 +416,8 @@ class HomePage extends StatelessWidget {
                         child: HoldingCard(
                           holding: h,
                           hideAmounts: provider.isHoldingHidden(h.id),
-                          onToggleHide: provider.hideAmounts
-                              ? provider.toggleHideAmounts
-                              : () => provider.toggleHoldingHidden(h.id),
+                          onToggleHide: () =>
+                              provider.toggleHoldingHidden(h.id),
                           onAdjust: () => showTradeAdjustSheet(context, h),
                           onTap: () {
                             Navigator.of(context).push(

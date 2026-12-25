@@ -36,6 +36,7 @@ class PortfolioProvider extends ChangeNotifier {
   bool _displayUsd = false;
   bool _hideAmounts = false;
   Set<String> _hiddenHoldingIds = {};
+  final Set<String> _unhiddenHoldingIds = {};
 
   double _usdCnyRate = _fallbackRate;
   bool _manualRateEnabled = false;
@@ -51,8 +52,12 @@ class PortfolioProvider extends ChangeNotifier {
   bool get isRefreshing => _isRefreshing;
   bool get displayUsd => _displayUsd;
   bool get hideAmounts => _hideAmounts;
-  bool isHoldingHidden(String holdingId) =>
-      _hideAmounts || _hiddenHoldingIds.contains(holdingId);
+  bool isHoldingHidden(String holdingId) {
+    if (_hideAmounts) {
+      return !_unhiddenHoldingIds.contains(holdingId);
+    }
+    return _hiddenHoldingIds.contains(holdingId);
+  }
   bool isHoldingIndividuallyHidden(String holdingId) =>
       _hiddenHoldingIds.contains(holdingId);
   String get displaySymbol => _displayUsd ? '\$' : '¥';
@@ -164,12 +169,25 @@ class PortfolioProvider extends ChangeNotifier {
 
   Future<void> toggleHideAmounts() async {
     _hideAmounts = !_hideAmounts;
+    _hiddenHoldingIds.clear();
+    _unhiddenHoldingIds.clear();
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_prefHideAmountsKey, _hideAmounts);
+    await prefs.setStringList(_prefHiddenHoldingIdsKey, const []);
   }
 
   Future<void> toggleHoldingHidden(String holdingId) async {
+    if (_hideAmounts) {
+      if (_unhiddenHoldingIds.contains(holdingId)) {
+        _unhiddenHoldingIds.remove(holdingId);
+      } else {
+        _unhiddenHoldingIds.add(holdingId);
+      }
+      notifyListeners();
+      return;
+    }
+
     if (_hiddenHoldingIds.contains(holdingId)) {
       _hiddenHoldingIds.remove(holdingId);
     } else {

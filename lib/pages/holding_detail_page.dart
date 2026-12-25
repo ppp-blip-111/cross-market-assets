@@ -131,9 +131,7 @@ class _HoldingDetailPageState extends State<HoldingDetailPage> {
                   : Icons.visibility_outlined,
               size: 21,
             ),
-            onPressed: provider.hideAmounts
-                ? provider.toggleHideAmounts
-                : () => provider.toggleHoldingHidden(holding.id),
+            onPressed: () => provider.toggleHoldingHidden(holding.id),
           ),
           IconButton(
             tooltip: '删除持仓',
